@@ -3789,24 +3789,34 @@ navigate(direct ? firstUrl : '/'+config.pages[0], !firstUrl.startsWith('/pages/d
   const badge = document.createElement('button')
   badge.type = 'button'
   badge.style.cssText = 'position:absolute;top:10px;right:14px;z-index:10;color:#316452;background:#eef4ef;padding:0 12px;height:31px;font-size:12px;line-height:31px;border-radius:16px'
-  badge.textContent = local ? '本机预览' : '示例预览'
+  const label = local ? '本机预览' : '示例预览'
+  badge.textContent = label
   badge.title = '检查更新'
   capsule.replaceWith(badge)
   let checking = false
+  let requested = false
   async function check(manual) {
-    if (checking || document.hidden) return
+    if (document.hidden) return
+    if (manual) {
+      requested = true
+      badge.textContent = '检查中…'
+    }
+    if (checking) return
     checking = true
+    const controller = new AbortController()
+    const timeout = setTimeout(()=>controller.abort(),10000)
     try {
-      const r = await fetch('./version.json?t='+Date.now(),{ cache:'no-store' })
+      const r = await fetch('./version.json?t='+Date.now(),{ cache:'no-store', signal:controller.signal })
       if (!r.ok) throw Error('未取得更新信息')
       const update = await r.json()
       if (!/^[a-f0-9]{16}$/.test(update.rev)) throw Error('更新信息不可用')
       if (update.rev === rev) {
-        if (manual) wx.showToast({title:'已是最新预览'})
+        badge.textContent = label
+        if (requested) wx.showToast({title:'已是最新预览'})
         return
       }
       // Leave an active edit undisturbed. One tap can apply the update immediately.
-      if (!manual && (document.activeElement?.tagName === 'INPUT' || document.querySelector('.dim, .trial, .reset-weight'))) {
+      if (!requested && (document.activeElement?.tagName === 'INPUT' || document.querySelector('.dim, .trial, .reset-weight'))) {
         badge.textContent = '查看新版'
         return
       }
@@ -3814,17 +3824,24 @@ navigate(direct ? firstUrl : '/'+config.pages[0], !firstUrl.startsWith('/pages/d
       if (next.searchParams.get('rev') !== update.rev) {
         next.searchParams.set('rev',update.rev)
         location.replace(next.href)
-      } else if (manual) location.reload()
+      } else if (requested) location.reload()
     } catch {
-      if (manual) wx.showToast({title:'暂时无法检查更新'})
-    } finally { checking = false }
+      if (requested) {
+        badge.textContent = label
+        wx.showToast({title:'暂时无法检查更新'})
+      }
+    } finally {
+      clearTimeout(timeout)
+      checking = false
+      requested = false
+    }
   }
   badge.onclick = () => check(true)
   document.addEventListener('visibilitychange',()=>{ if (!document.hidden) check(false) })
   setInterval(()=>check(false),local ? 1500 : 30000)
   check(false)
 }
-)("fa8263663d2feefd")
+)("5fd730563f339024")
 </script>
 </body>
 </html>
